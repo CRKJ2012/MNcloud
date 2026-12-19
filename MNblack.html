@@ -39,12 +39,12 @@ input[type=file]{display:none;}
 <input type="file" id="fi" accept="image/*">
 
 <script>
-/* 填你的 Supabase 项目 URL 和 anon key（两边一致） */
 const SB={
-  url:'https://nfmozlnepuncripqzwzp.supabase.co/',
-  key:'sb_publishable_0tg3AohhneMgr1WED1O4wQ_jO4I49c5',
+  url:'https://你的项目.supabase.co',
+  key:'你的anon_public_key',
   bucket:'images',
-  file:'latest.jpg'
+  file:'latest.jpg',
+  timeFile:'latest_time.txt'
 };
 
 const fi=document.getElementById('fi'),pick=document.getElementById('pick'),
@@ -76,23 +76,27 @@ send.addEventListener('click',async()=>{
   if(!cur)return;
   send.disabled=true;st.textContent='上传中…';st.className='st';
   try{
-    // base64 转 blob
     const bin=atob(cur.split(',')[1]);
     const arr=new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
     const blob=new Blob([arr],{type:'image/jpeg'});
 
-    const res=await fetch(`${SB.url}/storage/v1/object/${SB.bucket}/${SB.file}`,{
+    // 1. 上传图片
+    const r1=await fetch(`${SB.url}/storage/v1/object/${SB.bucket}/${SB.file}`,{
       method:'POST',
-      headers:{
-        'apikey':SB.key,
-        'Authorization':'Bearer '+SB.key,
-        'Content-Type':'image/jpeg',
-        'x-upsert':'true'
-      },
+      headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'image/jpeg','x-upsert':'true'},
       body:blob
     });
-    if(!res.ok){const t=await res.text();throw new Error('HTTP '+res.status+' '+t.slice(0,50));}
+    if(!r1.ok){const t=await r1.text();throw new Error('HTTP '+r1.status+' '+t.slice(0,50));}
+
+    // 2. 写时间戳文件
+    const r2=await fetch(`${SB.url}/storage/v1/object/${SB.bucket}/${SB.timeFile}`,{
+      method:'POST',
+      headers:{'apikey':SB.key,'Authorization':'Bearer '+SB.key,'Content-Type':'text/plain','x-upsert':'true'},
+      body:String(Date.now())
+    });
+    if(!r2.ok){const t=await r2.text();throw new Error('时间戳写入失败 HTTP '+r2.status);}
+
     st.textContent='已发送，回电脑查看';st.className='st ok';
   }catch(e){
     st.textContent='失败：'+(e.message||'网络错误');st.className='st err';
