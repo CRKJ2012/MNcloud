@@ -1,232 +1,95 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>牦牛黑板 · 手机传图</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<title>牦牛黑板 · 传图</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
-  body { background: #1c1c1e; display: flex; align-items: center; justify-content: center; padding: 20px; }
-
-  .card {
-    width: 100%; max-width: 420px; background: #2c2c2e;
-    border-radius: 18px; padding: 24px 20px;
-    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
-    display: flex; flex-direction: column; gap: 16px; align-items: center;
-  }
-  h1 { font-size: 18px; color: #fff; font-weight: 600; letter-spacing: 1px; }
-  .sub { font-size: 12px; color: #aaa; text-align: center; line-height: 1.5; }
-
-  .pick {
-    width: 100%; height: 76px; background: #3b82f6; border: none;
-    border-radius: 14px; display: flex; align-items: center; justify-content: center;
-    gap: 10px; font-size: 17px; font-weight: 600; color: #fff;
-    cursor: pointer; touch-action: manipulation;
-  }
-  .pick:active { background: #2a6fd4; }
-  .pick:disabled { background: #4a5a6e; cursor: default; }
-  .pick svg { width: 26px; height: 26px; stroke: #fff; fill: none;
-    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-
-  .prev { width: 100%; display: none; border-radius: 12px; overflow: hidden; background: #111; }
-  .prev.show { display: block; }
-  .prev img { width: 100%; display: block; }
-
-  .send {
-    width: 100%; height: 58px; background: #43a047; border: none;
-    border-radius: 14px; font-size: 16px; font-weight: 600; color: #fff;
-    cursor: pointer; touch-action: manipulation; display: none;
-  }
-  .send.show { display: block; }
-  .send:active { background: #358a39; }
-  .send:disabled { background: #4a5a4e; cursor: default; }
-
-  .status { font-size: 13px; color: #ccc; text-align: center; min-height: 20px; line-height: 1.5; }
-  .status.ok { color: #6fcf7a; }
-  .status.err { color: #ff6b6b; }
-  .status.info { color: #7aa8ff; }
-
-  input[type=file] { display: none; }
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{background:#2b2b2b;font-family:"Microsoft YaHei","PingFang SC",sans-serif;display:flex;align-items:center;justify-content:center;padding:20px;}
+.panel{width:100%;max-width:400px;background:#f0f2f5;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:16px;box-shadow:0 10px 30px rgba(0,0,0,.4);}
+.head{font-size:18px;font-weight:700;color:#1e2a3a;text-align:center;}
+.pick{width:100%;height:80px;background:#2a6df4;border:none;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:600;color:#fff;cursor:pointer;}
+.pick:active{background:#1a4bbf;}
+.pick svg{width:28px;height:28px;stroke:#fff;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+.prev{display:none;border-radius:12px;overflow:hidden;background:#fff;}
+.prev.show{display:block;}
+.prev img{width:100%;display:block;}
+.send{width:100%;height:60px;background:#2e7d4f;border:none;border-radius:16px;font-size:16px;font-weight:600;color:#fff;cursor:pointer;display:none;}
+.send.show{display:block;}
+.send:disabled{background:#a0b8a8;}
+.st{font-size:13px;color:#1e2a3a;text-align:center;min-height:20px;}
+.st.ok{color:#2e7d4f;}
+.st.err{color:#c0392b;}
+input[type=file]{display:none;}
 </style>
 </head>
 <body>
-<div class="card">
-  <h1>牦牛黑板 · 手机传图</h1>
-  <div class="sub">拍照或选图，上传后自动显示在电脑白板</div>
-
-  <button class="pick" id="pick" disabled>
-    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5-7 7"/></svg>
-    拍照 / 选择图片
+<div class="panel">
+  <div class="head">牦牛黑板 · 传图</div>
+  <button class="pick" id="pick">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5-7 7"/></svg>
+    拍照 / 选图
   </button>
-
   <div class="prev" id="prev"><img id="prevImg" alt=""></div>
   <button class="send" id="send">发送到电脑</button>
-  <div class="status" id="status">正在连接电脑…</div>
+  <div class="st" id="st"></div>
 </div>
-<input type="file" id="fileInput" accept="image/*">
+<input type="file" id="fi" accept="image/*">
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-(() => {
-  const CHUNK_SIZE = 16 * 1024;
-
-  const urlParams = new URLSearchParams(location.search);
-  const targetPeer = urlParams.get('peer');
-
-  const fileInput = document.getElementById('fileInput');
-  const pickBtn = document.getElementById('pick');
-  const preview = document.getElementById('prev');
-  const previewImg = document.getElementById('prevImg');
-  const sendBtn = document.getElementById('send');
-  const statusEl = document.getElementById('status');
-
-  let peer = null;
-  let conn = null;
-  let currentFile = null;
-  let currentDataUrl = null;
-  let connected = false;
-
-  function setStatus(text, cls) {
-    statusEl.textContent = text;
-    statusEl.className = 'status' + (cls ? ' ' + cls : '');
-  }
-
-  if (!targetPeer) {
-    setStatus('缺少连接码，请重新扫码', 'err');
-  } else {
-    initPeer();
-  }
-
-  function initPeer() {
-    setStatus('正在连接电脑…', 'info');
-    peer = new Peer(undefined, {
-      debug: 1,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun.cloudflare.com:3478' },
-          { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-          { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-          { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
-        ],
-        iceCandidatePoolSize: 10,
-        sdpSemantics: 'unified-plan'
-      }
-    });
-
-    peer.on('open', () => {
-      conn = peer.connect(targetPeer, { reliable: true });
-      conn.on('open', () => {
-        connected = true;
-        pickBtn.disabled = false;
-        setStatus('已连接电脑，可以选图了', 'ok');
-        conn.send(JSON.stringify({ t: 'hello', role: 'phone' }));
-      });
-      conn.on('error', err => {
-        console.error(err);
-        setStatus('连接出错：' + (err.type || '未知'), 'err');
-      });
-      conn.on('close', () => {
-        connected = false;
-        pickBtn.disabled = true;
-        setStatus('与电脑的连接已断开', 'err');
-      });
-    });
-
-    peer.on('error', err => {
-      console.error(err);
-      if (err.type === 'peer-unavailable') {
-        setStatus('电脑端通道不存在或已关闭', 'err');
-      } else {
-        setStatus('连接失败：' + err.type, 'err');
-      }
-    });
-  }
-
-  pickBtn.addEventListener('click', () => fileInput.click());
-
-  fileInput.addEventListener('change', e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const img = new Image();
-      img.onload = () => {
-        const maxW = 1600;
-        let w = img.width, h = img.height;
-        if (w > maxW) { h = h * maxW / w; w = maxW; }
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        c.getContext('2d').drawImage(img, 0, 0, w, h);
-        currentDataUrl = c.toDataURL('image/jpeg', 0.8);
-        previewImg.src = currentDataUrl;
-        preview.classList.add('show');
-        sendBtn.classList.add('show');
-        sendBtn.disabled = false;
-        setStatus('图片已准备，点发送', 'info');
-      };
-      img.src = ev.target.result;
+const CHANNEL={
+  type:'jsonbin',
+  jsonbinUrl:'https://api.jsonbin.io/v3/b/66f0a1b2e41b4d34e4b3f8a1',
+  jsonbinKey:'$2a$10$testkeyplaceholder',
+  customUploadUrl:'',
+  customFetchUrl:''
+};
+const fi=document.getElementById('fi'),pick=document.getElementById('pick'),prev=document.getElementById('prev'),prevImg=document.getElementById('prevImg'),send=document.getElementById('send'),st=document.getElementById('st');
+let cur=null;
+pick.addEventListener('click',()=>fi.click());
+fi.addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=ev=>{
+    const im=new Image();
+    im.onload=()=>{
+      const maxW=1600;let w=im.width,h=im.height;
+      if(w>maxW){h=h*maxW/w;w=maxW;}
+      const c=document.createElement('canvas');c.width=w;c.height=h;
+      c.getContext('2d').drawImage(im,0,0,w,h);
+      cur=c.toDataURL('image/jpeg',.8);
+      prevImg.src=cur;prev.classList.add('show');send.classList.add('show');send.disabled=false;
+      st.textContent='图片已准备，点发送';st.className='st';
     };
-    reader.readAsDataURL(file);
-  });
-
-  sendBtn.addEventListener('click', async () => {
-    if (!currentDataUrl || !connected) return;
-    sendBtn.disabled = true;
-    setStatus('正在发送…', 'info');
-    try {
-      const blob = dataUrlToBlob(currentDataUrl);
-      await sendFile(blob, 'image.jpg', 'image/jpeg');
-      setStatus('已发送，请回电脑查看', 'ok');
-    } catch (err) {
-      console.error(err);
-      setStatus('发送失败：' + (err.message || '网络错误'), 'err');
-      sendBtn.disabled = false;
-    }
-  });
-
-  function dataUrlToBlob(dataUrl) {
-    const parts = dataUrl.split(',');
-    const mime = parts[0].match(/:(.*?);/)[1];
-    const bin = atob(parts[1]);
-    const len = bin.length;
-    const arr = new Uint8Array(len);
-    for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
-    return new Blob([arr], { type: mime });
+    im.src=ev.target.result;
+  };
+  rd.readAsDataURL(f);
+});
+send.addEventListener('click',async()=>{
+  if(!cur)return;send.disabled=true;st.textContent='上传中…';st.className='st';
+  try{
+    await up(cur);
+    st.textContent='已发送，回电脑查看';st.className='st ok';
+  }catch(e){
+    st.textContent='失败：'+(e.message||'网络错误');st.className='st err';
+    send.disabled=false;
   }
-
-  async function sendFile(blob, name, mime) {
-    const id = 'f' + Math.random().toString(36).slice(2, 10);
-    const total = Math.ceil(blob.size / CHUNK_SIZE);
-    conn.send(JSON.stringify({
-      t: 'fstart', id, name, size: blob.size, mime, total
-    }));
-
-    const idBytes = new TextEncoder().encode(id);
-    let seq = 0;
-    let offset = 0;
-
-    while (offset < blob.size) {
-      const slice = blob.slice(offset, offset + CHUNK_SIZE);
-      const buf = await slice.arrayBuffer();
-      const packet = new ArrayBuffer(4 + idBytes.length + 4 + buf.byteLength);
-      const dv = new DataView(packet);
-      dv.setUint32(0, idBytes.length);
-      new Uint8Array(packet, 4, idBytes.length).set(idBytes);
-      dv.setUint32(4 + idBytes.length, seq);
-      new Uint8Array(packet, 8 + idBytes.length).set(new Uint8Array(buf));
-      conn.send(packet);
-      seq++;
-      offset += CHUNK_SIZE;
-      const pct = Math.round(offset / blob.size * 100);
-      setStatus('发送中 ' + pct + '%', 'info');
-      await new Promise(r => setTimeout(r, 5));
-    }
-    conn.send(JSON.stringify({ t: 'fend', id }));
+});
+async function up(d){
+  if(CHANNEL.type==='jsonbin'){
+    const r=await fetch(CHANNEL.jsonbinUrl,{method:'PUT',headers:{'Content-Type':'application/json','X-Master-Key':CHANNEL.jsonbinKey},body:JSON.stringify({image:d})});
+    if(!r.ok){const t=await r.text();throw new Error('HTTP '+r.status+' '+t.slice(0,50));}
+    return;
   }
-})();
+  if(CHANNEL.type==='custom'){
+    const r=await fetch(CHANNEL.customUploadUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:d})});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return;
+  }
+  throw new Error('未配置通道');
+}
 </script>
 </body>
 </html>
