@@ -2,80 +2,135 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>牦牛文件传输助手</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<title>牦牛黑板 · 手机传图</title>
 <style>
-  * { box-sizing: border-box; }
-  body { font-family: "Microsoft YaHei", sans-serif; background: #f5f6f8;
-    margin: 0; padding: 24px; display: flex; flex-direction: column;
-    align-items: center; min-height: 100vh; }
-  .box { width: 100%; max-width: 420px; background: #fff; border-radius: 16px;
-    padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,.08); text-align: center; }
-  h1 { font-size: 18px; margin: 8px 0 6px; color: #222; }
-  p { font-size: 13px; color: #888; margin: 0 0 16px; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    -webkit-tap-highlight-color: transparent; }
+  body { background: #1c1c1e; display: flex; align-items: center; justify-content: center; padding: 20px; }
+
+  .card {
+    width: 100%; max-width: 420px; background: #2c2c2e;
+    border-radius: 18px; padding: 24px 20px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    display: flex; flex-direction: column; gap: 16px; align-items: center;
+  }
+  h1 { font-size: 18px; color: #fff; font-weight: 600; letter-spacing: 1px; }
+  .sub { font-size: 12px; color: #aaa; text-align: center; line-height: 1.5; }
+
+  .pick {
+    width: 100%; height: 76px; background: #3b82f6; border: none;
+    border-radius: 14px; display: flex; align-items: center; justify-content: center;
+    gap: 10px; font-size: 17px; font-weight: 600; color: #fff;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .pick:active { background: #2a6fd4; }
+  .pick svg { width: 26px; height: 26px; stroke: #fff; fill: none;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .prev { width: 100%; display: none; border-radius: 12px; overflow: hidden; background: #111; }
+  .prev.show { display: block; }
+  .prev img { width: 100%; display: block; }
+
+  .send {
+    width: 100%; height: 58px; background: #43a047; border: none;
+    border-radius: 14px; font-size: 16px; font-weight: 600; color: #fff;
+    cursor: pointer; touch-action: manipulation; display: none;
+  }
+  .send.show { display: block; }
+  .send:active { background: #358a39; }
+  .send:disabled { background: #4a5a4e; cursor: default; }
+
+  .status { font-size: 13px; color: #ccc; text-align: center; min-height: 20px; }
+  .status.ok { color: #6fcf7a; }
+  .status.err { color: #ff6b6b; }
+
   input[type=file] { display: none; }
-  .btn { display: inline-block; padding: 14px 32px; border-radius: 12px;
-    background: #3b82f6; color: #fff; font-size: 16px; cursor: pointer; }
-  #status { margin-top: 16px; font-size: 14px; color: #666; min-height: 20px; }
-  #preview { max-width: 100%; border-radius: 8px; margin-top: 16px; display: none; }
 </style>
 </head>
 <body>
-<div class="box">
-  <h1>上传到白板</h1>
-  <p>拍照或选择图片，传到老师电脑</p>
-  <input type="file" id="fileInput" accept="image/*" capture="environment">
-  <label for="fileInput" class="btn">选择 / 拍照</label>
-  <img id="preview">
-  <div id="status"></div>
+<div class="card">
+  <h1>牦牛黑板 · 手机传图</h1>
+  <div class="sub">拍照或选图，上传后自动显示在电脑白板</div>
+
+  <button class="pick" id="pick">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5-7 7"/></svg>
+    拍照 / 选择图片
+  </button>
+
+  <div class="prev" id="prev"><img id="prevImg" alt=""></div>
+  <button class="send" id="send">发送到电脑</button>
+  <div class="status" id="status"></div>
 </div>
+<input type="file" id="fileInput" accept="image/*">
+
 <script>
-// 兼容多种连接码格式
-const params = new URLSearchParams(location.search);
-const session = params.get('session') || params.get('peer') || location.hash.replace('#', '');
-const statusEl = document.getElementById('status');
+const KV_BUCKET = '9Xy2k7'; // 必须与电脑端一致
 
-// 公共免费桶，无需注册
-const KV_BUCKET = '9Xy2k7';
-
+const urlParams = new URLSearchParams(location.search);
+let session = urlParams.get('session');
 if (!session) {
-  statusEl.textContent = '缺少连接码，请重新扫码';
-  statusEl.style.color = '#e53935';
-  document.querySelector('.btn').style.background = '#aaa';
-  document.querySelector('.btn').style.pointerEvents = 'none';
+  document.getElementById('status').textContent = '缺少会话码，请重新扫码';
+  document.getElementById('status').className = 'status err';
 }
 
-document.getElementById('fileInput').addEventListener('change', async (e) => {
+const fileInput = document.getElementById('fileInput');
+const pickBtn = document.getElementById('pick');
+const preview = document.getElementById('prev');
+const previewImg = document.getElementById('prevImg');
+const sendBtn = document.getElementById('send');
+const statusEl = document.getElementById('status');
+
+let currentDataUrl = null;
+
+pickBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', e => {
   const file = e.target.files[0];
-  if (!file || !session) return;
-
-  document.getElementById('preview').src = URL.createObjectURL(file);
-  document.getElementById('preview').style.display = 'block';
-  statusEl.textContent = '正在上传...';
-  statusEl.style.color = '#666';
-
-  try {
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const base64 = reader.result;
-        const key = 'mn_' + session;
-        const resp = await fetch(`https://kvdb.io/${KV_BUCKET}/${key}`, {
-          method: 'PUT',
-          body: base64
-        });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        statusEl.textContent = '上传成功！电脑端将自动显示。';
-        statusEl.style.color = '#16a34a';
-      } catch (err) {
-        statusEl.textContent = '上传失败：' + err.message;
-        statusEl.style.color = '#e53935';
-      }
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 1600;
+      let w = img.width, h = img.height;
+      if (w > maxW) { h = h * maxW / w; w = maxW; }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      currentDataUrl = c.toDataURL('image/jpeg', 0.8);
+      previewImg.src = currentDataUrl;
+      preview.classList.add('show');
+      sendBtn.classList.add('show');
+      sendBtn.disabled = false;
+      statusEl.textContent = '图片已准备，点发送';
+      statusEl.className = 'status';
     };
-    reader.readAsDataURL(file);
-  } catch (err) {
-    statusEl.textContent = '读取失败：' + err.message;
-    statusEl.style.color = '#e53935';
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+sendBtn.addEventListener('click', async () => {
+  if (!currentDataUrl || !session) return;
+  sendBtn.disabled = true;
+  statusEl.textContent = '正在上传…';
+  statusEl.className = 'status';
+  try {
+    const key = 'mn_' + session;
+    const resp = await fetch(`https://kvdb.io/${KV_BUCKET}/${key}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: currentDataUrl
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    statusEl.textContent = '上传成功，请回电脑查看';
+    statusEl.className = 'status ok';
+  } catch (e) {
+    statusEl.textContent = '上传失败：' + (e.message || '网络错误');
+    statusEl.className = 'status err';
+    sendBtn.disabled = false;
   }
 });
 </script>
