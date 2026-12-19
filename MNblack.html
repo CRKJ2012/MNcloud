@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>牦牛上传到白板</title>
+<title>牦牛文件传输助手</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: "Microsoft YaHei", sans-serif; background: #f5f6f8;
@@ -30,13 +30,16 @@
   <div id="status"></div>
 </div>
 <script>
-// 从网址读取会话码：兼容 ?session=xxx 或 ?peer=xxx
+// 兼容多种连接码格式
 const params = new URLSearchParams(location.search);
-const session = params.get('session') || params.get('peer');
+const session = params.get('session') || params.get('peer') || location.hash.replace('#', '');
 const statusEl = document.getElementById('status');
 
+// 公共免费桶，无需注册
+const KV_BUCKET = '9Xy2k7';
+
 if (!session) {
-  statusEl.textContent = '缺少会话码，请重新扫码';
+  statusEl.textContent = '缺少连接码，请重新扫码';
   statusEl.style.color = '#e53935';
   document.querySelector('.btn').style.background = '#aaa';
   document.querySelector('.btn').style.pointerEvents = 'none';
@@ -52,22 +55,26 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
   statusEl.style.color = '#666';
 
   try {
-    // 使用 WebRTC 或本地桥接（兼容你电脑上的牦牛传输助手端口）
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('session', session);
-
-    // 默认往你电脑本地的牦牛助手/白板接收口发
-    // 注意：如果是打包后的桌面 App，会自动走本地回环
-    const resp = await fetch('http://127.0.0.1:8765/upload?session=' + encodeURIComponent(session), {
-      method: 'POST',
-      body: fd
-    });
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    statusEl.textContent = '上传成功！电脑端将自动显示。';
-    statusEl.style.color = '#16a34a';
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const base64 = reader.result;
+        const key = 'mn_' + session;
+        const resp = await fetch(`https://kvdb.io/${KV_BUCKET}/${key}`, {
+          method: 'PUT',
+          body: base64
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        statusEl.textContent = '上传成功！电脑端将自动显示。';
+        statusEl.style.color = '#16a34a';
+      } catch (err) {
+        statusEl.textContent = '上传失败：' + err.message;
+        statusEl.style.color = '#e53935';
+      }
+    };
+    reader.readAsDataURL(file);
   } catch (err) {
-    statusEl.textContent = '上传失败：' + err.message + '（请确认电脑端白板已打开）';
+    statusEl.textContent = '读取失败：' + err.message;
     statusEl.style.color = '#e53935';
   }
 });
