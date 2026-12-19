@@ -2,111 +2,69 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上传到白板</title>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-    background: #fff; color: #333; padding: 24px 20px;
-    min-height: 100vh; display: flex; flex-direction: column;
-    align-items: center; }
-  .wrap { width: 100%; max-width: 400px; }
-  h1 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
-  .sub { font-size: 13px; color: #888; margin-bottom: 24px; }
-  #status { font-size: 13px; padding: 10px 12px; border: 1px solid #ddd;
-    border-radius: 6px; background: #f8f8f8; color: #555; margin-bottom: 20px; }
-  #status.ok { border-color: #b7dcc4; background: #f0f8f3; color: #2e7d4f; }
-  #status.err { border-color: #e5b8b8; background: #fdf2f2; color: #b33; }
+  * { box-sizing: border-box; }
+  body { font-family: "Microsoft YaHei", sans-serif; background: #f5f6f8;
+    margin: 0; padding: 24px; display: flex; flex-direction: column;
+    align-items: center; min-height: 100vh; }
+  .box { width: 100%; max-width: 420px; background: #fff; border-radius: 16px;
+    padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,.08); text-align: center; }
+  h1 { font-size: 18px; margin: 8px 0 6px; color: #222; }
+  p { font-size: 13px; color: #888; margin: 0 0 16px; }
   input[type=file] { display: none; }
-  .btn { display: block; width: 100%; padding: 13px; border: none;
-    border-radius: 6px; background: #3b82f6; color: #fff;
-    font-size: 15px; text-align: center; cursor: pointer; }
-  .btn:disabled { background: #c8ccd8; cursor: not-allowed; }
-  #preview { max-width: 100%; border-radius: 6px; margin-top: 18px;
-    display: none; border: 1px solid #eee; }
-  .foot { font-size: 12px; color: #aaa; margin-top: 16px; }
+  .btn { display: inline-block; padding: 14px 32px; border-radius: 12px;
+    background: #3b82f6; color: #fff; font-size: 16px; cursor: pointer; }
+  #status { margin-top: 16px; font-size: 14px; color: #666; min-height: 20px; }
+  #preview { max-width: 100%; border-radius: 8px; margin-top: 16px; display: none; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="box">
   <h1>上传到白板</h1>
-  <div class="sub">拍照或选择图片，传到电脑</div>
-  <div id="status">正在连接…</div>
+  <p>拍照或选择图片，传到老师电脑</p>
   <input type="file" id="fileInput" accept="image/*" capture="environment">
-  <label for="fileInput" class="btn" id="uploadBtn">选择图片</label>
+  <label for="fileInput" class="btn">选择 / 拍照</label>
   <img id="preview">
-  <div class="foot">图片点对点直传，不经过服务器</div>
+  <div id="status"></div>
 </div>
 <script>
+// 自动获取网址里的会话码，兼容 /s/xxx 和 ?session=xxx
+const pathMatch = location.pathname.match(/\/s\/([a-zA-Z0-9_-]+)/);
 const params = new URLSearchParams(location.search);
-const targetCode = params.get('peer');
+const session = (pathMatch && pathMatch[1]) || params.get('session') || location.hash.replace('#', '');
+
 const statusEl = document.getElementById('status');
-const uploadBtn = document.getElementById('uploadBtn');
-const fileInput = document.getElementById('fileInput');
-const preview = document.getElementById('preview');
-
-if (!targetCode) {
-  statusEl.textContent = '缺少连接码，请重新扫码';
-  statusEl.className = 'err';
-  uploadBtn.style.opacity = '.5';
-  uploadBtn.style.pointerEvents = 'none';
-} else {
-  const peer = new Peer({ debug: 1 });
-  let conn = null;
-
-  peer.on('open', () => {
-    statusEl.textContent = '正在连接电脑…';
-    conn = peer.connect(targetCode, { reliable: true });
-
-    conn.on('open', () => {
-      statusEl.textContent = '已连接，可以上传图片';
-      statusEl.className = 'ok';
-      uploadBtn.style.opacity = '1';
-      uploadBtn.style.pointerEvents = 'auto';
-    });
-
-    conn.on('close', () => {
-      statusEl.textContent = '连接已断开，请重新扫码';
-      statusEl.className = 'err';
-      uploadBtn.style.opacity = '.5';
-      uploadBtn.style.pointerEvents = 'none';
-    });
-
-    conn.on('error', (err) => {
-      statusEl.textContent = '连接失败：' + err.type;
-      statusEl.className = 'err';
-    });
-  });
-
-  peer.on('error', (err) => {
-    if (err.type === 'peer-unavailable') {
-      statusEl.textContent = '电脑不在线，请确认白板已打开扫码窗口';
-    } else {
-      statusEl.textContent = '连接失败：' + err.type;
-    }
-    statusEl.className = 'err';
-  });
-
-  fileInput.addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file || !conn || !conn.open) return;
-    preview.src = URL.createObjectURL(file);
-    preview.style.display = 'block';
-    statusEl.textContent = '正在发送…';
-    statusEl.className = '';
-
-    try {
-      const buf = await file.arrayBuffer();
-      conn.send({ t: 'image', name: file.name, mime: file.type, data: buf });
-      statusEl.textContent = '发送成功，电脑端将自动显示';
-      statusEl.className = 'ok';
-    } catch (err) {
-      statusEl.textContent = '发送失败：' + err.message;
-      statusEl.className = 'err';
-    }
-  });
+if (!session) {
+  statusEl.textContent = '缺少会话码，请重新扫码';
+  document.querySelector('.btn').style.background = '#aaa';
+  document.querySelector('.btn').style.pointerEvents = 'none';
 }
+
+document.getElementById('fileInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file || !session) return;
+  document.getElementById('preview').src = URL.createObjectURL(file);
+  document.getElementById('preview').style.display = 'block';
+  statusEl.textContent = '正在上传...';
+
+  try {
+    // 直接通过免费公共通道 ntfy.sh 发送图片，无需任何配置
+    const topic = 'mnwb-' + session;
+    const resp = await fetch('https://ntfy.sh/' + topic, {
+      method: 'PUT',
+      headers: { 'Filename': encodeURIComponent(file.name) },
+      body: file
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    statusEl.textContent = '上传成功！电脑端将自动显示。';
+    statusEl.style.color = '#16a34a';
+  } catch (err) {
+    statusEl.textContent = '上传失败：' + err.message;
+    statusEl.style.color = '#e53935';
+  }
+});
 </script>
 </body>
 </html>
