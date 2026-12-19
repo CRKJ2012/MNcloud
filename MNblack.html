@@ -22,8 +22,6 @@ body{background:#2b2b2b;font-family:"Microsoft YaHei","PingFang SC",sans-serif;d
 .st{font-size:13px;color:#1e2a3a;text-align:center;min-height:20px;}
 .st.ok{color:#2e7d4f;}
 .st.err{color:#c0392b;}
-.url-box{display:none;background:#fff;border-radius:10px;padding:10px;font-size:12px;color:#1e2a3a;word-break:break-all;user-select:all;}
-.url-box.show{display:block;}
 input[type=file]{display:none;}
 </style>
 </head>
@@ -35,21 +33,26 @@ input[type=file]{display:none;}
     拍照 / 选图
   </button>
   <div class="prev" id="prev"><img id="prevImg" alt=""></div>
-  <button class="send" id="send">上传并获取链接</button>
+  <button class="send" id="send">发送到电脑</button>
   <div class="st" id="st"></div>
-  <div class="url-box" id="urlBox"></div>
 </div>
 <input type="file" id="fi" accept="image/*">
 
 <script>
+/* 填你的 Supabase 项目 URL 和 anon key（两边一致） */
+const SB={
+  url:'https://nfmozlnepuncripqzwzp.supabase.co/',
+  key:'sb_publishable_0tg3AohhneMgr1WED1O4wQ_jO4I49c5',
+  bucket:'images',
+  file:'latest.jpg'
+};
+
 const fi=document.getElementById('fi'),pick=document.getElementById('pick'),
       prev=document.getElementById('prev'),prevImg=document.getElementById('prevImg'),
-      send=document.getElementById('send'),st=document.getElementById('st'),
-      urlBox=document.getElementById('urlBox');
-let curBlob=null;
+      send=document.getElementById('send'),st=document.getElementById('st');
+let cur=null;
 
 pick.addEventListener('click',()=>fi.click());
-
 fi.addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
   const rd=new FileReader();
@@ -60,14 +63,9 @@ fi.addEventListener('change',e=>{
       if(w>maxW){h=h*maxW/w;w=maxW;}
       const c=document.createElement('canvas');c.width=w;c.height=h;
       c.getContext('2d').drawImage(im,0,0,w,h);
-      c.toBlob(blob=>{
-        curBlob=blob;
-        prevImg.src=URL.createObjectURL(blob);
-        prev.classList.add('show');
-        send.classList.add('show');send.disabled=false;
-        st.textContent='图片已准备，点上传';st.className='st';
-        urlBox.classList.remove('show');
-      },'image/jpeg',0.8);
+      cur=c.toDataURL('image/jpeg',.8);
+      prevImg.src=cur;prev.classList.add('show');send.classList.add('show');send.disabled=false;
+      st.textContent='图片已准备，点发送';st.className='st';
     };
     im.src=ev.target.result;
   };
@@ -75,36 +73,32 @@ fi.addEventListener('change',e=>{
 });
 
 send.addEventListener('click',async()=>{
-  if(!curBlob)return;
+  if(!cur)return;
   send.disabled=true;st.textContent='上传中…';st.className='st';
   try{
-    const url=await uploadToHoney(curBlob);
-    st.textContent='上传成功，复制下方链接到电脑';st.className='st ok';
-    urlBox.textContent=url;urlBox.classList.add('show');
+    // base64 转 blob
+    const bin=atob(cur.split(',')[1]);
+    const arr=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    const blob=new Blob([arr],{type:'image/jpeg'});
+
+    const res=await fetch(`${SB.url}/storage/v1/object/${SB.bucket}/${SB.file}`,{
+      method:'POST',
+      headers:{
+        'apikey':SB.key,
+        'Authorization':'Bearer '+SB.key,
+        'Content-Type':'image/jpeg',
+        'x-upsert':'true'
+      },
+      body:blob
+    });
+    if(!res.ok){const t=await res.text();throw new Error('HTTP '+res.status+' '+t.slice(0,50));}
+    st.textContent='已发送，回电脑查看';st.className='st ok';
   }catch(e){
     st.textContent='失败：'+(e.message||'网络错误');st.className='st err';
     send.disabled=false;
   }
 });
-
-async function uploadToHoney(blob){
-  const fd=new FormData();
-  fd.append('file',blob,'photo.jpg');
-  // 蜂蜜图床公开上传接口（免注册游客通道）
-  const r=await fetch('https://img.beeimg.cn/api/upload',{
-    method:'POST',
-    body:fd
-  });
-  if(!r.ok){
-    const t=await r.text();
-    throw new Error('HTTP '+r.status+' '+t.slice(0,50));
-  }
-  const j=await r.json();
-  // 兼容不同返回结构
-  const url=j.url||j.data?.url||j.link||j.data?.link;
-  if(!url) throw new Error('返回格式异常：'+JSON.stringify(j).slice(0,80));
-  return url;
-}
 </script>
 </body>
 </html>
